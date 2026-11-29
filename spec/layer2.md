@@ -169,6 +169,24 @@ for package in project.packages:
 
 ---
 
+## 4a. Language profiles
+
+What makes code risky differs by language, so the generator prompt is assembled from a **language profile** chosen from the L1 file's `@lang` header (`aid-gen-l2 generate --lang <lang>` overrides it). Profiles exist for `go`, `gdscript`, `python`, `typescript`, `csharp`, and `rust`; any other `@lang` uses a generic profile.
+
+A profile has two halves:
+
+- **Mechanical** (`aidkit/pkg/l2/profile.go`): source file extensions, the test-file rule, and the source patterns that switch on optional sections. For example, `sync.Mutex` switches on Go's lock section, and `Mutex.new()` does the same for GDScript.
+- **Prose** (`aidkit/pkg/l2/profiles/<lang>.md`, embedded at build time), made of three sections separated by `<!-- name -->` markers:
+  - `guidance`: always included. It says what to look for in this language, such as lifecycle ordering and signal lifetimes in Godot, or goroutine leaks in Go.
+  - `error_map`: included when L1 has `@errors` or the source matches the profile's error patterns. It explains how the language signals failure (exceptions, error values, `ERR_*` codes).
+  - `concurrency`: included when the source matches the profile's concurrency patterns. It gives the `@lock` format with that language's primitives.
+
+The core instructions (preserve L1, add `@workflow`/`@invariants`/`@antipatterns` with `[src:]` references) and the output format are shared by every language. The reviewer prompt needs no profile, because it only checks each `[src:]` claim against the code.
+
+**Adding a language:** add a `Profile` entry to `profile.go` and a `profiles/<lang>.md` with all three sections. `TestEveryProfileHasAllSections` fails if a section is missing.
+
+---
+
 ## 5. What Layer 2 adds to each AID field
 
 ### Fields that Layer 1 produces (mechanical)

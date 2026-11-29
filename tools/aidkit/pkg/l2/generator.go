@@ -17,10 +17,18 @@ import (
 // Source file selection is guided by L1 metadata: only files containing documented
 // functions/types (via @source_file) and their callees (via @calls) are listed.
 // This typically reduces the file set by 40-60% compared to listing all source files.
+//
+// The language profile is chosen from the L1 file's @lang header; use
+// BuildGeneratorPromptFor to choose one explicitly.
 func BuildGeneratorPrompt(l1Aid *parser.AidFile, sourceDir string, depAids []*parser.AidFile) (string, error) {
+	return BuildGeneratorPromptFor(l1Aid, sourceDir, depAids, ProfileForAid(l1Aid))
+}
+
+// BuildGeneratorPromptFor is BuildGeneratorPrompt with an explicit language profile.
+func BuildGeneratorPromptFor(l1Aid *parser.AidFile, sourceDir string, depAids []*parser.AidFile, profile *Profile) (string, error) {
 	var b strings.Builder
 
-	b.WriteString("You are a Layer 2 AID Generator. Your job is to produce semantic documentation.\n\n")
+	b.WriteString(fmt.Sprintf("You are a Layer 2 AID Generator for a %s codebase. Your job is to produce semantic documentation.\n\n", profile.Display))
 
 	// L1 AID content
 	b.WriteString("## Layer 1 AID (mechanical extraction)\n\n")
@@ -51,7 +59,7 @@ func BuildGeneratorPrompt(l1Aid *parser.AidFile, sourceDir string, depAids []*pa
 	files := extractRelevantFiles(l1Aid)
 	if len(files) == 0 {
 		// Fallback: L1 has no @source_file fields (pre-extraction L1)
-		files, _ = listSourceFiles(sourceDir)
+		files, _ = listSourceFiles(sourceDir, profile)
 		b.WriteString("(All source files listed — L1 has no @source_file metadata)\n\n")
 	} else {
 		b.WriteString("(Selected by L1 analysis — contains all documented functions and their callees)\n\n")
@@ -61,19 +69,24 @@ func BuildGeneratorPrompt(l1Aid *parser.AidFile, sourceDir string, depAids []*pa
 	}
 	b.WriteString("\n")
 
-	// Instructions — conditionally assembled
+	// Instructions — core, then language-specific, then optional sections
 	b.WriteString(coreInstructions)
-
-	if hasErrorFields(l1Aid) {
-		b.WriteString(errorMapInstructions)
-	}
-	if detectConcurrencyPrimitives(sourceDir, files) {
-		b.WriteString(lockInstructions)
-	}
-
+	writeProfileSections(&b, profile, l1Aid, sourceDir, files)
 	b.WriteString(outputFormatInstructions)
 
 	return b.String(), nil
+}
+
+// writeProfileSections appends the language focus, plus the error-map and lock
+// sections when the module has errors / concurrency worth documenting.
+func writeProfileSections(b *strings.Builder, profile *Profile, l1Aid *parser.AidFile, sourceDir string, files []string) {
+	b.WriteString(profile.Guidance)
+	if hasErrorFields(l1Aid) || sourceContainsAny(sourceDir, files, profile.ErrorPatterns) {
+		b.WriteString(profile.ErrorMap)
+	}
+	if sourceContainsAny(sourceDir, files, profile.ConcurrencyPatterns) {
+		b.WriteString(profile.Concurrency)
+	}
 }
 
 // extractRelevantFiles analyzes L1 AID entries to determine which source files
@@ -142,29 +155,10 @@ func hasErrorFields(l1Aid *parser.AidFile) bool {
 	return false
 }
 
-// detectConcurrencyPrimitives scans the relevant source files for sync primitives.
-func detectConcurrencyPrimitives(sourceDir string, files []string) bool {
-	patterns := []string{"sync.Mutex", "sync.RWMutex", "chan struct{}", "atomic."}
-	for _, f := range files {
-		fullPath := filepath.Join(sourceDir, f)
-		data, err := os.ReadFile(fullPath)
-		if err != nil {
-			continue
-		}
-		content := string(data)
-		for _, pat := range patterns {
-			if strings.Contains(content, pat) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // coreInstructions is always included in the generator prompt.
 const coreInstructions = `## Instructions
 
-Read ONLY the source files listed above. For each @fn entry in the L1 AID, its source is at the @source_file and @source_line indicated. Focus on: (1) function bodies, (2) type definitions, (3) error sentinels. Do NOT read CLAUDE.md, README.md, or test files. If you discover a function calls into a file not listed, you may read it.
+Read ONLY the source files listed above. For each @fn entry in the L1 AID, its source is at the @source_file and @source_line indicated. Focus on function/method bodies and type definitions; the language focus below lists what matters most in this codebase. Do NOT read CLAUDE.md, README.md, or test files. If you discover a function calls into a file not listed, you may read it.
 
 Produce an enriched AID file that **preserves ALL L1 content** and adds L2 semantic annotations.
 
@@ -189,40 +183,6 @@ After the preserved L1 entries, add:
 3. **@antipatterns with [src:] references** — common mistakes to avoid
 
 For EVERY semantic claim, include a [src: relative/path:LINE] or [src: relative/path:START-END] reference.
-
-`
-
-// errorMapInstructions is included only when L1 entries have @errors fields.
-const errorMapInstructions = `### @error_map format
-
-If the module defines error sentinel values (e.g., ErrOutOfOrder, ErrNotFound), add @error_map blocks:
-
-` + "```" + `
-@error_map <name>
-@purpose <what this error group covers>
-@entries
-  <ErrorName> — <when it occurs> | <classification> | <metric> | <caller_behavior> [src: file:LINE]
-` + "```" + `
-
-Classification values: retriable, fatal, fatal_for_batch, silent_drop, logged_only
-
-`
-
-// lockInstructions is included only when source files contain sync primitives.
-const lockInstructions = `### @lock format
-
-Document architecturally significant locks (skip trivial internal mutexes):
-
-` + "```" + `
-@lock <LockName>
-@kind <sync.Mutex | sync.RWMutex | chan struct{} | atomic | sync.Cond>
-@purpose <what data/invariant this lock protects>
-@protects <specific fields or state guarded>
-@acquired_by [<Function1>, <Function2>]
-@ordering <lock ordering constraints>
-@source_file <relative/path>
-@source_line <line number>
-` + "```" + `
 
 `
 
@@ -274,21 +234,23 @@ func readAidAsText(f *parser.AidFile) (string, error) {
 	return b.String(), nil
 }
 
-func listSourceFiles(dir string) ([]string, error) {
+// listSourceFiles lists the profile's non-test source files under dir,
+// skipping hidden directories (.git, .godot, …).
+func listSourceFiles(dir string, profile *Profile) ([]string, error) {
 	var files []string
 	err := filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil
 		}
 		if info.IsDir() {
+			if path != dir && strings.HasPrefix(info.Name(), ".") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
-		ext := filepath.Ext(path)
-		if ext == ".go" || ext == ".py" || ext == ".ts" || ext == ".rs" {
-			if !strings.HasSuffix(path, "_test.go") {
-				rel, _ := filepath.Rel(dir, path)
-				files = append(files, rel)
-			}
+		rel, _ := filepath.Rel(dir, path)
+		if profile.isSource(rel) {
+			files = append(files, rel)
 		}
 		return nil
 	})

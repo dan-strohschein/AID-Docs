@@ -11,10 +11,10 @@ import (
 
 // StaleClaim represents a claim whose source reference may be outdated.
 type StaleClaim struct {
-	Entry    string
-	Field    string
-	Ref      parser.SourceRef
-	Reason   string // "file changed", "lines changed", "file deleted"
+	Entry     string
+	Field     string
+	Ref       parser.SourceRef
+	Reason    string // "file changed", "lines changed", "file deleted"
 	ClaimText string
 }
 
