@@ -66,7 +66,7 @@ func TestListSourceFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	files, err := listSourceFiles(root)
+	files, err := listSourceFiles(root, genericProfile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,10 +524,11 @@ func TestDetectConcurrencyPrimitives(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !detectConcurrencyPrimitives(dir, []string{"lock.go"}) {
+	goPatterns := ProfileFor("go").ConcurrencyPatterns
+	if !sourceContainsAny(dir, []string{"lock.go"}, goPatterns) {
 		t.Error("expected true for file with sync.Mutex")
 	}
-	if detectConcurrencyPrimitives(dir, []string{"plain.go"}) {
+	if sourceContainsAny(dir, []string{"plain.go"}, goPatterns) {
 		t.Error("expected false for file without primitives")
 	}
 }
@@ -592,7 +593,7 @@ func TestDiffL1Aids_ReverseCallPropagation(t *testing.T) {
 		Entries: []parser.Entry{
 			{Kind: "fn", Name: "Caller", Fields: map[string]parser.Field{
 				"sig":   {Name: "sig", InlineValue: "() -> None"}, // same sig
-				"calls": {Name: "calls", InlineValue: "Modified"},  // same calls
+				"calls": {Name: "calls", InlineValue: "Modified"}, // same calls
 			}},
 			{Kind: "fn", Name: "Modified", Fields: map[string]parser.Field{
 				"sig": {Name: "sig", InlineValue: "(a: int, b: int) -> int"}, // changed

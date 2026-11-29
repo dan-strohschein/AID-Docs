@@ -53,6 +53,7 @@ func cmdGenerate(args []string) {
 	depsStr := fs.String("deps", "", "Comma-separated paths to dependency .aid files")
 	oldL1Path := fs.String("old-l1", "", "Path to previous L1 .aid file (enables incremental generation)")
 	existingL2Path := fs.String("existing-l2", "", "Path to existing L2 .aid file (for incremental generation)")
+	langFlag := fs.String("lang", "", "Language profile ("+strings.Join(l2.Languages(), ", ")+"); default: the L1 file's @lang")
 	fs.Parse(args)
 
 	if *l1Path == "" || *sourceDir == "" {
@@ -66,6 +67,10 @@ func cmdGenerate(args []string) {
 		fmt.Fprintf(os.Stderr, "Error parsing L1 AID: %v\n", err)
 		os.Exit(1)
 	}
+	if *langFlag != "" {
+		l1.Header.Lang = *langFlag
+	}
+	fmt.Fprintf(os.Stderr, "Language profile: %s\n", l2.ProfileForAid(l1).Display)
 
 	var depAids []*parser.AidFile
 	if *depsStr != "" {

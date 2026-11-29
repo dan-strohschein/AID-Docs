@@ -155,7 +155,8 @@ func BuildIncrementalGeneratorPrompt(
 ) (string, error) {
 	var b strings.Builder
 
-	b.WriteString("You are a Layer 2 AID Generator performing an INCREMENTAL update.\n")
+	profile := ProfileForAid(newL1)
+	b.WriteString(fmt.Sprintf("You are a Layer 2 AID Generator performing an INCREMENTAL update of a %s codebase.\n", profile.Display))
 	b.WriteString("Only generate L2 annotations for the new/changed entries listed below.\n\n")
 
 	// Summary of changes
@@ -217,6 +218,7 @@ func BuildIncrementalGeneratorPrompt(
 
 	// Instructions — always regenerate module-level blocks if anything changed
 	b.WriteString(coreInstructions)
+	writeProfileSections(&b, profile, newL1, sourceDir, files)
 	b.WriteString(`### Incremental generation rules
 
 1. Generate L2 annotations (@purpose enhancement, @pre, @post, @errors, @thread_safety) for each NEW entry.
