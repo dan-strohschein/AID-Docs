@@ -63,6 +63,9 @@
 | `@source_file` | No | string | Source file path relative to project root. Layer 1 field. |
 | `@source_line` | No | int | Line number in source file. Layer 1 field. |
 | `@platform` | No | block | Platform-specific behavior differences |
+| `@trait_impl` | No | list | Rust: the trait(s) this method implements (`impl Trait for Type`). Layer 1 field. |
+| `@unsafe` | No | bool | Rust: the function is `unsafe fn`; callers must uphold the contract in `@pre`. Layer 1 field. |
+| `@const_fn` | No | bool | Rust: the function is `const fn` (usable in constant contexts). Layer 1 field. |
 | `@example` | No | block | Minimal usage example |
 
 ### Signature syntax

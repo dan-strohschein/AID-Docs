@@ -28,3 +28,4 @@ package-lock.json
 # Private plans — not for public repos
 LaunchPlan.md
 BusinessPlan.md
+tools/aid-gen-rust/target/

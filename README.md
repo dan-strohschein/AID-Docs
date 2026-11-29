@@ -76,6 +76,9 @@ cd AID-Docs
 cd tools/aid-gen-go && go build -o aid-gen-go . && cd ../..
 cd tools/aidkit && go build ./cmd/... && cd ../..
 
+# For Rust projects, install the Rust extractor
+cd tools/aid-gen-rust && cargo install --path . && cd ../..
+
 # For Python projects, install the Python extractor
 cd tools/aid-gen && pip install -e . && cd ../..
 ```
@@ -85,6 +88,9 @@ cd tools/aid-gen && pip install -e . && cd ../..
 ```bash
 # Go project
 ./tools/aid-gen-go/aid-gen-go -output .aidocs ./src/...
+
+# Rust crate or Cargo workspace
+aid-gen-rust --internal --output .aidocs .
 
 # Python project
 aid-gen path/to/package -o .aidocs
@@ -296,6 +302,7 @@ Full benchmark reports in `tools/aid-bench/results/`.
 |---------|---------|
 | `aid-gen-go` | Generate Layer 1 AID from Go source code |
 | `aid-gen` | Generate Layer 1 AID from Python source code |
+| `aid-gen-rust` | Generate Layer 1 AID from a Rust crate or Cargo workspace |
 | `aid-parse [--summary]` | Parse .aid files to JSON, or extract annotations only |
 | `aid-validate` | Check .aid files against 8 spec validation rules |
 | `aid-discover` | Find nearest .aidocs/ directory |
@@ -327,6 +334,7 @@ AID/
 └── tools/
     ├── aid-gen/               # Python L1 extractor (incl. LangGraph/LangChain)
     ├── aid-gen-go/            # Go L1 extractor
+    ├── aid-gen-rust/          # Rust (crate or Cargo workspace) L1 extractor
     ├── aidkit/                # Go toolkit: parser (19 tests), validator (20 tests),
     │                          #   emitter (6 tests), discovery, L2 pipeline
     └── aid-bench/             # Benchmark harness + results (BM1-BM4)

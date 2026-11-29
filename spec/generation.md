@@ -195,11 +195,51 @@ A human (library author or experienced user) reviews the AI-generated AID file a
 - **`Promise<T>`**: Async functions return promises. The AID `@sig` should use `async` keyword and show the resolved type: `async (params) -> T`, not `(params) -> Promise<T>`.
 - **Generics**: TypeScript generics map directly to AID generics. Constraints (`T extends Foo`) map to bounds (`T: Foo`).
 
-### 2.4 Agentic framework extraction (Tier 4)
+### 2.4 Rust
+
+Reference implementation: `tools/aid-gen-rust` (parses with `syn`, resolves names across a whole Cargo workspace).
+
+| Source construct | AID field | Notes |
+|-----------------|-----------|-------|
+| Cargo workspace members / crate | one `@module` per source directory | `src/` → `<crate>`, `src/a/b/` → `<crate>/a/b`. Files `a.rs` and `a/mod.rs` belong to the directory they sit in. |
+| `//!` inner doc of the directory's module | module `@purpose` | First sentence |
+| `fn name(...)` | `@fn name` | |
+| `impl Type { fn m(...) }` | `@fn Type.m` | Methods are named after the type even when the `impl` lives in another directory. |
+| `&self` / `self` | `self` | `self` by value consumes the receiver; Layer 2 notes it in `@post`. |
+| `&mut self`, `self: Pin<&mut Self>` | `mut self` | |
+| `-> Result<T, E>` | `-> T ! E` | A one-argument `Result<T>` alias is resolved to its error type; `io::Result<T>` → `T ! io.Error`. |
+| `-> Option<T>` | `-> T?` | |
+| `async fn` | `async (...)` | |
+| `fn f<T: Bound>() where U: B2` | `[T: Bound, U: B2](...)` | Lifetimes are dropped; const generics render as `const N: usize`. |
+| `struct` (named fields) | `@type` / `@kind struct` | `@fields` lists `pub` fields; with `--internal`, all fields. Hidden fields add `@fields_visibility partial` (or `private`). |
+| tuple struct with one field | `@kind newtype` | Field named `0` |
+| `enum` | `@kind enum` + `@variants` | `\| Name(T, U)`, `\| Name(a: T, b: U)`, `\| Name = 3` |
+| `type A = B;` | `@kind alias` | `@fields` holds `(alias): B` |
+| `trait` | `@trait` + `@requires` / `@provided` | Plus one `@fn Trait.m` per method so calls through `dyn Trait` and generic bounds have a target. Supertraits → `@extends`. |
+| `impl Trait for Type`, `#[derive(...)]` | `@implements [..]` on the type; `@implementors` on the trait | Trait-method entries carry `@trait_impl Trait`. Several impls of one generic trait (`From<A>`, `From<B>`) merge into one entry with several `@sig` lines. |
+| `const` / `static` | `@const` with `@type` and `@value` | `static mut` and statics with interior mutability (`Mutex`, atomics, `OnceLock`) are also listed in the header's `@global_state`. |
+| `unsafe fn` | `@unsafe true` | Layer 2 writes the safety contract as `@pre`. |
+| `#[deprecated(note = ...)]` | `@deprecated` | |
+| `std::env::var("X")`, `env!("X")` | header `@env` | |
+| `#[cfg(test)]`, `#[test]` | skipped | Including files declared `#[cfg(test)] mod tests;` |
+| `pub` vs `pub(crate)` / private | `pub` only by default | `--internal` includes everything; recommended, since private functions carry most of a crate's call graph. |
+
+#### `@calls` resolution
+
+Calls are resolved across the workspace in a second pass, so a call into another crate is listed by its qualified name (`concordia-render/gi.Probe.update`). Resolution follows `crate::`/`self::`/`super::` paths, `use` imports (renames, re-exports, globs) and dependency renames from `Cargo.toml`. Method receivers are typed from parameters, `let` annotations and initializers, constructors, field chains (`self.world.physics.step()`), return types of resolved calls, `?`/`unwrap()`, smart pointers and lock guards (`Arc<Mutex<T>>.lock().unwrap()`), indexing, `for` loops, iterator-adapter closures, `if let`/`match` bindings (including enum variant payloads), generic bounds, and `dyn`/`impl Trait`. A call whose target can't be determined is left out rather than guessed.
+
+#### Rust-specific challenges
+
+- **Trait dispatch.** A call through `T: Trait` or `dyn Trait` targets the trait's method entry; which implementor runs is a runtime fact. `@implementors` lists the candidates.
+- **Macros.** Bodies of `macro_rules!` macros are not expanded. Calls inside macro *invocations* (`assert!(x.ok())`, `vec![a.f()]`) are found when the tokens parse as expressions or statements. Code produced by proc macros (derives, attribute macros) is invisible.
+- **`cfg` variants.** Items behind `#[cfg(...)]` other than `test` are all extracted; two `cfg` variants of one function merge into one entry with two `@sig` lines when they differ.
+- **Panics as errors.** `unwrap`, indexing and `assert!` are error paths that types don't show. Layer 2 records them in `@pre` or `@errors`.
+
+### 2.5 Agentic framework extraction (Tier 4)
 
 Tier 4 entries are extracted per **engine** (the framework), not per language — though the named frameworks are Python-first today. The `@engine` field records which mapping below was used. As with the language mappings, much of the topology is **Layer 1 mechanical** (AST analysis of graph-construction calls), while the semantic fields are **Layer 2**.
 
-#### 2.4.1 LangGraph → AID (`@engine langgraph`)
+#### 2.5.1 LangGraph → AID (`@engine langgraph`)
 
 | Source construct | AID field | Layer |
 |-----------------|-----------|-------|
@@ -218,7 +258,7 @@ Tier 4 entries are extracted per **engine** (the framework), not per language �
 | node that calls a model | node `[Llm]` effect | L2 |
 | loop-termination condition, guardrails, failure modes | `@cycles` bound, `@guardrails`, `@failure_modes` | L2 |
 
-#### 2.4.2 LangChain / LCEL → AID (`@engine lcel`)
+#### 2.5.2 LangChain / LCEL → AID (`@engine lcel`)
 
 | Source construct | AID field | Layer |
 |-----------------|-----------|-------|
@@ -234,7 +274,7 @@ Tier 4 entries are extracted per **engine** (the framework), not per language �
 | retriever (`vectorstore.as_retriever()`) | `@tool` with `[Embed, Net]` effects | L1 mechanical, L2 effect classification |
 | prompt failure modes, determinism rationale | `@failure_modes`, `@determinism` | L2 |
 
-#### 2.4.3 Pipecat → AID (`@engine pipecat`)
+#### 2.5.3 Pipecat → AID (`@engine pipecat`)
 
 | Source construct | AID field | Layer |
 |-----------------|-----------|-------|
