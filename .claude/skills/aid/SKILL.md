@@ -15,6 +15,12 @@ AID is a documentation format for AI coding agents. Layer 1 generators extract s
 | **Python** | `aid-gen-py` | `tools/aid-gen/` |
 | **TypeScript** | `aid-gen-ts` | `tools/aid-gen-ts/` |
 | **C#** | `aid-gen-cs` | `tools/aid-gen-cs/` |
+| **Rust** | `aid-gen-rust` | `tools/aid-gen-rust/` |
+
+### Install Rust generator
+```bash
+cd tools/aid-gen-rust && cargo install --path .
+```
 
 ### Build Go generator
 ```bash
@@ -57,6 +63,13 @@ go build -o aid-manifest-gen ./cmd/aid-manifest-gen/
 ```bash
 cd /path/to/project
 aid-gen-go --output .aidocs --internal -v ./src/...
+```
+
+### Rust crate or Cargo workspace
+```bash
+cd /path/to/workspace
+aid-gen-rust --internal --output .aidocs -v .
+# @source_file paths are workspace-relative: pass --source . to aid-gen-l2
 ```
 
 ### Python project

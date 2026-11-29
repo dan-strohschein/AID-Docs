@@ -581,3 +581,16 @@ Human-in-the-loop interrupts and state persistence are real concepts, but they a
 ## 65. Why fold LCEL composition into `@graph` rather than a separate `@chain`?
 
 LangChain's Expression Language (`a | b | c`, `RunnableParallel`, `RunnableBranch`) is just a graph with constrained topology — sequences, fan-out, and predicate branches. Rather than a parallel `@chain` entry type that would overlap ~90% with `@graph`, `@graph` carries an optional `@composition` operator (`sequence`/`parallel`/`branch`/`fallback`/`map`) for the cases where the topology *is* a Runnable composition. One construct covers explicit node graphs (LangGraph), push pipelines (Pipecat, via `@frames` and directional edges), and Runnable compositions (LCEL) — the generality that `@engine` promises.
+
+## 66. Why one Rust module per source directory, not per crate or per file?
+
+A crate is too coarse: Concordia's renderer crate is 52K lines, which no Layer 2 pass can read in one go, and a selective load of "the renderer" would pull in everything. A file is too fine: Rust splits one concept across `mod.rs` and its siblings, and per-file modules triple the file count without making any query easier. A directory is how Rust authors group a subsystem (`gi/`, `vsm/`, `graph/`), it matches the Go and GDScript generators (one directory = one module), and it is what `aid-gen-l2 generate --source` and `squire status` already work with.
+
+## 67. Why Rust-specific `@trait_impl`, `@unsafe`, and `@const_fn` fields?
+
+They are facts the source states mechanically that change how an agent may call a function. `@unsafe` means a call needs an `unsafe` block and a safety argument. `@trait_impl` says a method is reached through a trait (so it can't be renamed alone, and `dyn` calls may land on it). `@const_fn` says it works in constant contexts. Encoding them as fields follows the precedent of GDScript's `@signals` and Aria's `@error_categories`: language-specific, purely additive, and ignored by parsers that don't know them.
+
+## 68. Why does the Rust generator resolve calls itself instead of emitting raw call text?
+
+Rust call sites are mostly method calls on values (`self.device.submit()`), and their targets depend on types. Raw text like `device.submit` is ambiguous for a downstream graph builder that has no type information. The generator has the whole workspace's symbol table and local type information, so it resolves each call to its exact entry and emits a qualified name only when it is certain. A missing edge is better than a wrong one: an agent that trusts a wrong `@calls` edge reasons confidently about code that never runs.
+

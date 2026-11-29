@@ -1,0 +1,308 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module demo-app
+@lang rust
+@version 0.5.0
+@depends [demo-core, demo-core/geom]
+@aid_version 0.2
+
+---
+
+@type App
+@kind struct
+@fields
+  world: Arc[Mutex[World]]
+@methods tick
+@source_file crates/app/src/main.rs
+@source_line 5
+
+---
+
+@fn App.tick
+@sig (self) -> f32
+@calls [demo-core.World.total_energy]
+@source_file crates/app/src/main.rs
+@source_line 10
+
+---
+
+@fn main
+@sig () -> None
+@calls [demo-core/geom.Vec3.new, demo-core/geom.Vec3.normalized, demo-core/geom.Vec3.length, demo-core.World.new, App.tick, demo-core.Step.run]
+@source_file crates/app/src/main.rs
+@source_line 16
+
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module demo-core
+@lang rust
+@version 1.2.3
+@purpose Core math and world types
+@depends [demo-core/geom]
+@env
+  WORLD_DEBUG: str — read by World.old_energy
+@global_state
+  COUNTER: AtomicU32 — static
+@aid_version 0.2
+
+---
+
+@const MAX_BODIES
+@purpose Max bodies in a world
+@type usize
+@value 1024
+@source_file crates/core/src/lib.rs
+@source_line 11
+
+---
+
+@const COUNTER
+@type AtomicU32
+@value std::sync::atomic::AtomicU32::new(0)
+@source_file crates/core/src/lib.rs
+@source_line 13
+
+---
+
+@type CoreError
+@kind enum
+@variants
+  | NotFound(u32) — No such body
+  | Invalid(reason: str)
+@implements [Debug]
+@source_file crates/core/src/error.rs
+@source_line 2
+
+---
+
+@type Result
+@kind alias
+@generic_params T
+@fields
+  (alias): Result[T, CoreError]
+@source_file crates/core/src/error.rs
+@source_line 8
+
+---
+
+@type Body
+@kind struct
+@fields
+  shape: Shape
+  mass: f32
+@methods energy
+@source_file crates/core/src/world.rs
+@source_line 6
+
+---
+
+@fn Body.energy
+@sig (self) -> f32
+@calls [demo-core/geom.Shape.center, demo-core/geom.Vec3.length]
+@source_file crates/core/src/world.rs
+@source_line 12
+
+---
+
+@type World
+@kind struct
+@purpose The simulation world
+@fields
+  bodies: dict[u32, Body]
+  list: [Body]
+@methods new, body, total_energy, old_energy, step
+@implements [Step]
+@source_file crates/core/src/world.rs
+@source_line 16
+
+---
+
+@fn World.new
+@sig () -> World
+@source_file crates/core/src/world.rs
+@source_line 22
+
+---
+
+@fn World.body
+@sig (self, id: u32) -> Body ! CoreError
+@source_file crates/core/src/world.rs
+@source_line 24
+
+---
+
+@fn World.total_energy
+@sig (self) -> f32
+@calls [Body.energy, demo-core/geom.Shape.center, demo-core/geom.Vec3.length, World.body, helper]
+@source_file crates/core/src/world.rs
+@source_line 28
+
+---
+
+@fn World.old_energy
+@sig async (mut self) -> f32
+@source_file crates/core/src/world.rs
+@source_line 41
+@deprecated use total_energy
+
+---
+
+@fn World.step
+@sig (mut self, _dt: f32) -> None
+@calls [World.total_energy]
+@trait_impl Step
+@source_file crates/core/src/world.rs
+@source_line 45
+
+---
+
+@trait Step
+@purpose Things that can be stepped
+@extends Send
+@requires
+  fn step(mut self, dt: f32) -> None
+@provided
+  fn run(mut self, n: u32) -> None
+@implementors [World]
+@source_file crates/core/src/lib.rs
+@source_line 16
+
+---
+
+@fn Step.step
+@purpose Advance by dt
+@sig (mut self, dt: f32) -> None
+@source_file crates/core/src/lib.rs
+@source_line 18
+
+---
+
+@fn Step.run
+@purpose Run n steps
+@sig (mut self, n: u32) -> None
+@calls [Step.step]
+@source_file crates/core/src/lib.rs
+@source_line 20
+
+---
+
+@fn helper
+@sig () -> f32
+@source_file crates/core/src/world.rs
+@source_line 50
+
+---
+
+@fn drive
+@sig [S: Step](s: S) -> None
+@calls [Step.run]
+@source_file crates/core/src/world.rs
+@source_line 52
+
+---
+
+@fn drive_dyn
+@sig (s: dyn Step) -> None
+@calls [Step.step]
+@source_file crates/core/src/world.rs
+@source_line 56
+
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module demo-core/geom
+@lang rust
+@version 1.2.3
+@purpose Geometry primitives
+@aid_version 0.2
+
+---
+
+@type shape::Config
+@kind struct
+@fields
+  sides: u32
+@source_file crates/core/src/geom/shape.rs
+@source_line 3
+
+---
+
+@type Shape
+@kind enum
+@variants
+  | Sphere(center: Vec3, radius: f32)
+  | Point(Vec3)
+@methods center
+@source_file crates/core/src/geom/shape.rs
+@source_line 5
+
+---
+
+@fn Shape.center
+@sig (self) -> Vec3
+@calls [Vec3.normalized]
+@source_file crates/core/src/geom/shape.rs
+@source_line 11
+
+---
+
+@type Vec3
+@kind struct
+@purpose A 3D vector
+@fields
+  x: f32
+  y: f32
+  z: f32
+@methods new, length, dot, normalized, from
+@implements [Debug, Clone, Copy, Default, PartialEq, From[[f32; 3]], From[(f32, f32, f32)]]
+@source_file crates/core/src/geom/vec.rs
+@source_line 3
+
+---
+
+@fn Vec3.new
+@sig (x: f32, y: f32, z: f32) -> Vec3
+@source_file crates/core/src/geom/vec.rs
+@source_line 10
+
+---
+
+@fn Vec3.length
+@sig (self) -> f32
+@calls [Vec3.dot]
+@source_file crates/core/src/geom/vec.rs
+@source_line 13
+
+---
+
+@fn Vec3.dot
+@sig (self, o: Vec3) -> f32
+@source_file crates/core/src/geom/vec.rs
+@source_line 16
+
+---
+
+@fn Vec3.normalized
+@sig (self) -> Vec3
+@calls [Vec3.length, Vec3.new]
+@source_file crates/core/src/geom/vec.rs
+@source_line 19
+
+---
+
+@fn Vec3.from
+@sig (a: [f32; 3]) -> Vec3
+@sig (t: (f32, f32, f32)) -> Vec3
+@calls [Vec3.new]
+@trait_impl From[(f32, f32, f32)], From[[f32; 3]]
+@source_file crates/core/src/geom/vec.rs
+@source_line 26
+
+---
+
+@type vec::Config
+@kind struct
+@fields
+  scale: f32
+@source_file crates/core/src/geom/vec.rs
+@source_line 32
+
