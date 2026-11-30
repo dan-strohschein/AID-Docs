@@ -63,3 +63,19 @@ fn public_only() {
     // Calls to private functions are not listed when those aren't emitted.
     assert!(got.contains("@calls [Body.energy, demo-core/geom.Shape.center, demo-core/geom.Vec3.length, World.body]\n"));
 }
+
+#[test]
+fn shader_links() {
+    let shaders = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/shaders-aid");
+    let got = run(&["--stdout", "--internal", "--shaders", shaders]);
+    // "blur.slang"/"blur_h" and a path-qualified file with a file-qualified entry; the
+    // method Blur.blur_h, the @lang rust file and the unknown shader don't match.
+    assert!(
+        got.contains("@fn pipelines\n@purpose Builds the post-processing pipelines\n@sig () -> None\n@calls [load_shader, demo-app/shaders.blur_h, demo-app/shaders.blur::blur_v]"),
+        "{got}"
+    );
+    assert!(got.contains("@module demo-app\n@lang rust\n@version 0.5.0\n@depends [demo-app/shaders, "), "{got}");
+    // Without Slang AID files (stdout, no --shaders) nothing is linked.
+    let plain = run(&["--stdout", "--internal"]);
+    assert!(plain.contains("@calls [load_shader]\n"), "{plain}");
+}

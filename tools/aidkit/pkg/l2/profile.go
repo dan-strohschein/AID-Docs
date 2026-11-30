@@ -92,12 +92,22 @@ var profiles = []*Profile{
 		ConcurrencyPatterns: []string{"Mutex<", "RwLock<", "Atomic", "mpsc::", "crossbeam", "thread::spawn", "rayon::", "unsafe impl Send", "unsafe impl Sync", "thread_local!"},
 		ErrorPatterns:       []string{"Result<", "panic!(", ".unwrap()", ".expect(", "impl std::error::Error", "impl Error for", "thiserror"},
 	},
+	{
+		Lang: "slang", Aliases: []string{"hlsl"}, Display: "Slang/HLSL shaders",
+		Extensions: []string{".slang", ".slangh", ".hlsl", ".hlsli"},
+		IsTestFile: func(rel string) bool {
+			base := filepath.Base(rel)
+			return strings.HasSuffix(base, "_test.slang") || hasDir(rel, "tests", "fixtures")
+		},
+		ConcurrencyPatterns: []string{"groupshared", "GroupMemoryBarrier", "AllMemoryBarrier", "DeviceMemoryBarrier", "Interlocked", "atomic", "Wave"},
+		ErrorPatterns:       []string{"discard", "0xffffffff", "isnan(", "isinf(", "status"},
+	},
 }
 
 // genericProfile is used for any @lang without a dedicated profile.
 var genericProfile = &Profile{
 	Lang: "generic", Display: "source",
-	Extensions: []string{".go", ".py", ".ts", ".tsx", ".rs", ".cs", ".gd", ".java", ".kt", ".swift", ".aria"},
+	Extensions: []string{".go", ".py", ".ts", ".tsx", ".rs", ".cs", ".gd", ".slang", ".hlsl", ".java", ".kt", ".swift", ".aria"},
 	IsTestFile: func(rel string) bool {
 		base := filepath.Base(rel)
 		return strings.HasSuffix(base, "_test.go") || strings.HasPrefix(base, "test_") || strings.Contains(base, ".test.") || hasDir(rel, "test", "tests")

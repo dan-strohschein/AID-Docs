@@ -29,3 +29,4 @@ package-lock.json
 LaunchPlan.md
 BusinessPlan.md
 tools/aid-gen-rust/target/
+tools/aid-gen-slang/target/

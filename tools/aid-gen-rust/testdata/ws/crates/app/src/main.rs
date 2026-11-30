@@ -23,3 +23,13 @@ fn main() {
     let mut w = World::new();
     core2::Step::run(&mut w, 2);
 }
+
+fn load_shader(_file: &str, _entry: &str) {}
+
+/// Builds the post-processing pipelines.
+fn pipelines() {
+    load_shader("blur.slang", "blur_h");
+    load_shader("post/blur.slang", "blur_v");
+    load_shader("missing.slang", "nope");
+    let _ = format!("{}", "tonemap.slang");
+}

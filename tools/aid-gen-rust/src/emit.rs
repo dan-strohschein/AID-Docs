@@ -127,6 +127,14 @@ fn module_deps(ix: &Index, a: AidId, fns: &[FnId], types: &[usize]) -> BTreeSet<
             }
         }
     }
+    for &f in fns {
+        for c in &ix.fns[f].shader_calls {
+            // `concordia-render/shaders.gather_rays` → `concordia-render/shaders`
+            if let Some((m, _)) = c.rsplit_once('.') {
+                deps.insert(m.to_string());
+            }
+        }
+    }
     for &t in types {
         for (tr, _) in &ix.types[t].traits {
             if let Some(tr) = tr {
@@ -274,6 +282,13 @@ fn emit_fn(out: &mut String, ix: &Index, a: AidId, group: &[FnId]) {
             let n = call_name(ix, a, c);
             if !calls.contains(&n) && n != fi.aid_name {
                 calls.push(n);
+            }
+        }
+    }
+    for &f in group {
+        for c in &ix.fns[f].shader_calls {
+            if !calls.contains(c) {
+                calls.push(c.clone());
             }
         }
     }

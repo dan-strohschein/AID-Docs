@@ -23,6 +23,7 @@ squire versions with Rust support run it automatically (`squire init` / `squire 
 | `--internal` | off | Include private items: functions, types and fields. Recommended: private functions carry most of a crate's call graph. |
 | `--crate <name>` | all | Only write modules of this crate (repeatable, `*` wildcards) |
 | `--exclude <name>` | none | Skip this crate (repeatable, `*` wildcards) |
+| `--shaders <dir>` | the `--output` dir | Slang `.aid` files to link shader-name literals to (see [Calls into shaders](#calls-into-shaders)) |
 | `-v` | off | Progress output |
 
 Flags take one or two dashes. A trailing `/...` on the path is accepted, as in `aid-gen-go`.
@@ -50,6 +51,24 @@ The mapping from Rust to AID fields is in [spec/generation.md §2.4](../../spec/
 `@calls` is resolved across the whole workspace in a second pass, after every crate is indexed. A call into another module is written as its qualified name (`concordia-rhi.Device.wait_idle`), which cartograph matches exactly. The resolver follows `use` imports (renames, re-exports, globs), `crate::`/`super::` paths, renamed dependencies, trait dispatch through generic bounds and `dyn Trait`, and infers receiver types through fields, return types, `?`, `unwrap`, `Arc`/`Box`/lock guards, indexing, `for` loops, iterator closures, and `match`/`if let` bindings. Calls whose target it can't determine (closures stored in variables, macro-generated code, methods of external crates) are left out rather than guessed.
 
 On Concordia (≈300K lines, 60 crates) it writes 96 files with 7,646 functions and 12,796 call edges in under a second. Cartograph resolves 99.5% of those edges, and the rest are cross-module names that are ambiguous to cartograph.
+
+### Calls into shaders
+
+Engines name a shader entry point with string literals: `compute_pipeline(device, compiler, "gather.slang", "gather_rays")`. When the output directory already holds Slang AID files from [`aid-gen-slang`](../aid-gen-slang), each such pair (a `.slang`/`.hlsl` file literal followed by entry-name literals, in one call, method call or macro) becomes an edge to the entry point:
+
+```
+@fn Gather.new
+@calls [concordia-render.compute_pipeline, concordia-render/shaders.gather_rays, concordia-render/shaders.gather_resolve, concordia-render/shaders.gather_filter]
+```
+
+Matching uses the `@fn` name and `@source_file` of the Slang files. A path in the literal (`"post/blur.slang"`) must match the end of `@source_file`. When two crates have the same file and entry name, the caller's own crate wins, and if that's still ambiguous no edge is added. So generate shaders first:
+
+```bash
+aid-gen-slang --output .aidocs .
+aid-gen-rust --internal --output .aidocs .
+```
+
+squire does this order itself. With `--stdout`, pass `--shaders <dir>` to link. Entry names held in variables (`compute_pipeline(.., "x.slang", entry)`) can't be linked. On Concordia, all 48 such references outside `#[cfg(test)]` code link to their entry points.
 
 ## Rust-specific fields
 

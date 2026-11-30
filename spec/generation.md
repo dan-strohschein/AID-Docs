@@ -235,11 +235,52 @@ Calls are resolved across the workspace in a second pass, so a call into another
 - **`cfg` variants.** Items behind `#[cfg(...)]` other than `test` are all extracted; two `cfg` variants of one function merge into one entry with two `@sig` lines when they differ.
 - **Panics as errors.** `unwrap`, indexing and `assert!` are error paths that types don't show. Layer 2 records them in `@pre` or `@errors`.
 
-### 2.5 Agentic framework extraction (Tier 4)
+### 2.5 Slang and HLSL shaders
+
+Reference implementation: `tools/aid-gen-slang` (a tolerant declaration parser; no shader compiler needed).
+
+| Source construct | AID field | Notes |
+|-----------------|-----------|-------|
+| directory of `.slang`/`.slangh`/`.hlsl`/`.hlsli` files | one `@module` per directory | Inside a Cargo package: `<crate>/<path from the crate root>` (`crates/r/shaders/` → `r/shaders`). When the crate also has `src/<same path>/*.rs` (which `aid-gen-rust` names the same), a `-slang` suffix is added: `r/conformance-slang`. Elsewhere: the path from the project root. |
+| `module x;`, `implementing x;`, `__include y;` | (scope) | Files of one Slang module see each other's declarations. |
+| `import a.b;` | `@depends` | Resolved to `a/b.slang` next to the importer, in `--include` directories, then by path suffix anywhere in the project. Imports are not transitive unless `__exported`. |
+| `#include "x"` | (scope) | Textual: the included file's declarations and imports become visible. |
+| `T f(P p)`, `func f(p: P) -> T` | `@fn f`, `@sig (p: P) -> T` | Parameter modifiers stay in the signature: `(inout y: float, out indices tris: [uint3; 1], uniform push: Push)`. `void` → `None`. |
+| `T f<T : IFoo>(...)`, `where T : IFoo`, `__generic<T>` | `[T: IFoo](...)` | Value generics render as `let N: int`. |
+| `[shader("compute")]`, `[numthreads(8, 8, 1)]` | `@shader_stage`, `@numthreads` | Other attributes → `@attributes [outputtopology(triangle), ForceInline]`. |
+| `: SV_DispatchThreadID`, `: SV_Target` | `@semantics id: SV_DispatchThreadID, return: SV_Target` | Kept out of `@sig` so signatures stay parseable. |
+| `struct`, `class` | `@type` / `@kind struct` | All fields. Methods → `@fn Type.m`; `__init` → `@fn Type.__init` returning the type. |
+| `cbuffer Name { ... }` | `@kind struct` | `@purpose` starts with `cbuffer`. |
+| `enum` | `@kind enum` + `@variants` | |
+| `typealias A = B;`, `typedef B A;` | `@kind alias` | `@fields` holds `(alias): B` |
+| `interface` | `@trait` + `@requires` / `@provided` | Plus one `@fn Iface.m` per method, as for Rust traits. Base interfaces → `@extends`. |
+| `struct S : I`, `extension S : I` | `@implements` / `@implementors` | Extension methods become `@fn S.m` (also for builtins: `float3.m`). |
+| `static const`, top-level `let`, object-like `#define` with a value | `@const` with `@type` and `@value` | A `#define`'s type is inferred from its literal (`int`, `uint`, `float`, `bool`, else `macro`). Include guards are dropped. |
+| global resources, `uniform`s, `groupshared`, `static` variables | header `@global_state` | `g_out: RWStructuredBuffer[float4] — shader parameter, binding 0 set 1 (kernel.slang:10)` |
+| no `public` in a file that declares a `module` | `@visibility internal` | Files without a module declaration have no visibility rules. |
+| comment block directly above a declaration | `@purpose` | First sentence. |
+
+Types: `StructuredBuffer<T>` → `StructuredBuffer[T]`, `T*` → `*T`, `T x[4]` → `[T; 4]`, `T x[]` → `[T]`. Two files of one directory that define the same name are qualified by file stem: `gather::Push`, `temporal::Push`.
+
+#### `@calls` resolution
+
+Calls are resolved against what the calling file can see (its Slang module, `#include`s, imports and their `__exported` imports). Receivers of method calls are typed from parameters, local declarations (`Foo f`, `let f = Foo(...)`, `var x : T`), globals, `this` and implicit members, field chains, indexing (arrays, pointers, `StructuredBuffer<T>`, `ParameterBlock<T>`), casts, and return types of resolved calls. A call through `T : IFoo` targets `IFoo`'s method entry. Intrinsics (`normalize`, `InterlockedAdd`), swizzles and library modules outside the project are left out.
+
+#### Host-to-shader calls
+
+`aid-gen-rust` records string-literal pairs such as `compute_pipeline(device, compiler, "gather.slang", "gather_rays")` and, when the Slang AID files are already in its output directory (or `--shaders <dir>`), adds an edge to the entry point: `@calls [concordia-render/shaders.gather_rays]`. The match uses the `@fn` name and `@source_file` of the Slang AID files, so the two generators share no naming code. Run `aid-gen-slang` first; squire does.
+
+#### Shader-specific challenges
+
+- **Preprocessor variants.** All branches of an `#if` chain are read when each leaves the brace depth unchanged, so calls from every permutation are kept. When the first branch opens a body differently (`#ifdef A` / `void f(int x) {` / `#else` / `void f() {`), only the first branch is used. `#if 0` is skipped.
+- **Search paths.** Import and include directories are set by the build. Without `--include`, a path-suffix search finds the file. It picks the candidate nearest the importer when several match.
+- **Silent failures.** Shaders return sentinels and write status words rather than raising errors. Layer 2 maps those in `@error_map` and records the host-side contract (dispatch size, buffer layouts) in `@pre`.
+
+### 2.6 Agentic framework extraction (Tier 4)
 
 Tier 4 entries are extracted per **engine** (the framework), not per language — though the named frameworks are Python-first today. The `@engine` field records which mapping below was used. As with the language mappings, much of the topology is **Layer 1 mechanical** (AST analysis of graph-construction calls), while the semantic fields are **Layer 2**.
 
-#### 2.5.1 LangGraph → AID (`@engine langgraph`)
+#### 2.6.1 LangGraph → AID (`@engine langgraph`)
 
 | Source construct | AID field | Layer |
 |-----------------|-----------|-------|
@@ -258,7 +299,7 @@ Tier 4 entries are extracted per **engine** (the framework), not per language �
 | node that calls a model | node `[Llm]` effect | L2 |
 | loop-termination condition, guardrails, failure modes | `@cycles` bound, `@guardrails`, `@failure_modes` | L2 |
 
-#### 2.5.2 LangChain / LCEL → AID (`@engine lcel`)
+#### 2.6.2 LangChain / LCEL → AID (`@engine lcel`)
 
 | Source construct | AID field | Layer |
 |-----------------|-----------|-------|
@@ -274,7 +315,7 @@ Tier 4 entries are extracted per **engine** (the framework), not per language �
 | retriever (`vectorstore.as_retriever()`) | `@tool` with `[Embed, Net]` effects | L1 mechanical, L2 effect classification |
 | prompt failure modes, determinism rationale | `@failure_modes`, `@determinism` | L2 |
 
-#### 2.5.3 Pipecat → AID (`@engine pipecat`)
+#### 2.6.3 Pipecat → AID (`@engine pipecat`)
 
 | Source construct | AID field | Layer |
 |-----------------|-----------|-------|

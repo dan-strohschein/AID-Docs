@@ -1,0 +1,11 @@
+@module other
+@lang rust
+@version 1.0.0
+@aid_version 0.2
+
+---
+
+@fn blur_h
+@sig () -> None
+@source_file elsewhere/blur.slang
+@source_line 1
