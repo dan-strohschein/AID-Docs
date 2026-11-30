@@ -9,6 +9,7 @@ mod calls;
 mod emit;
 mod index;
 mod resolve;
+mod shaders;
 mod types;
 mod workspace;
 
@@ -27,6 +28,8 @@ Flags:
   --internal         Include private items (fns, types, fields) — recommended for call graphs
   --crate <name>     Only generate for this crate (repeatable; package name, * wildcards ok)
   --exclude <name>   Skip this crate (repeatable; * wildcards ok)
+  --shaders <dir>    Slang .aid files that 'x.slang', 'entry' call arguments link to
+                     (default: the --output dir; run aid-gen-slang first)
   -v                 Verbose progress on stderr
   -h, --help         Show this help
 
@@ -39,12 +42,13 @@ struct Args {
     internal: bool,
     only: Vec<String>,
     exclude: Vec<String>,
+    shaders: Option<PathBuf>,
     verbose: bool,
     path: Option<PathBuf>,
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut a = Args { output: PathBuf::from(".aidocs"), stdout: false, version: None, internal: false, only: vec![], exclude: vec![], verbose: false, path: None };
+    let mut a = Args { output: PathBuf::from(".aidocs"), stdout: false, version: None, internal: false, only: vec![], exclude: vec![], shaders: None, verbose: false, path: None };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         let (flag, inline) = match arg.split_once('=') {
@@ -67,6 +71,7 @@ fn parse_args() -> Result<Args, String> {
             "internal" => a.internal = true,
             "crate" => a.only.push(value("crate")?),
             "exclude" => a.exclude.push(value("exclude")?),
+            "shaders" => a.shaders = Some(PathBuf::from(value("shaders")?)),
             "v" | "verbose" => a.verbose = true,
             "h" | "help" => {
                 println!("{USAGE}");
@@ -111,6 +116,19 @@ fn main() -> ExitCode {
     let mut ix = index::Index::build(&root, crates, args.verbose);
     ix.finalize(&index::Options { include_internal: args.internal });
     calls::resolve_all(&mut ix);
+    let shader_dir = args.shaders.clone().or_else(|| (!args.stdout).then(|| args.output.clone()));
+    let mut n_shader = 0;
+    if let Some(dir) = shader_dir {
+        let si = shaders::ShaderIndex::load(&dir);
+        if !si.is_empty() {
+            for f in 0..ix.fns.len() {
+                let krate = ix.crates[ix.aids[ix.fns[f].aid].krate].name.clone();
+                let resolved: Vec<String> = ix.fns[f].shader_refs.iter().filter_map(|(file, entry)| si.resolve(file, entry, &krate)).collect();
+                n_shader += resolved.len();
+                ix.fns[f].shader_calls = resolved;
+            }
+        }
+    }
 
     for w in &ix.warnings {
         eprintln!("warning: {w}");
@@ -153,7 +171,8 @@ fn main() -> ExitCode {
         }
     }
     if args.verbose || !args.stdout {
-        eprintln!("aid-gen-rust: {written} AID files, {n_fns} functions, {n_calls} resolved call edges");
+        let shader = if n_shader > 0 { format!(", {n_shader} into shaders") } else { String::new() };
+        eprintln!("aid-gen-rust: {written} AID files, {n_fns} functions, {n_calls} resolved call edges{shader}");
     }
     ExitCode::SUCCESS
 }

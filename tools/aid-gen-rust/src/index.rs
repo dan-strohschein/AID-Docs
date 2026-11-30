@@ -134,6 +134,10 @@ pub struct FnInfo {
     pub emitted: bool,
     pub calls: Vec<FnId>,
     pub env: Vec<String>,
+    /// `"x.slang", "entry"` string pairs in calls (see `shaders.rs`).
+    pub shader_refs: Vec<(String, String)>,
+    /// Those refs resolved to qualified shader entries.
+    pub shader_calls: Vec<String>,
 }
 
 pub struct ConstInfo {
@@ -392,6 +396,8 @@ impl Index {
                         emitted: false,
                         calls: vec![],
                         env: vec![],
+                        shader_refs: vec![],
+                        shader_calls: vec![],
                     });
                     self.add_def(m, &f.sig.ident.to_string(), Def::Fn(id));
                 }
@@ -466,6 +472,8 @@ impl Index {
                                 emitted: false,
                                 calls: vec![],
                                 env: vec![],
+                                shader_refs: vec![],
+                                shader_calls: vec![],
                             });
                             self.traits[tid].methods.push(fid);
                             self.traits[tid].method_by_name.insert(tf.sig.ident.to_string(), fid);
@@ -692,6 +700,8 @@ impl Index {
                 emitted: false,
                 calls: vec![],
                 env: vec![],
+                shader_refs: vec![],
+                shader_calls: vec![],
             });
             let t = &mut self.types[tid];
             t.methods.push(fid);

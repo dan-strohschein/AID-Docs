@@ -79,6 +79,9 @@ cd tools/aidkit && go build ./cmd/... && cd ../..
 # For Rust projects, install the Rust extractor
 cd tools/aid-gen-rust && cargo install --path . && cd ../..
 
+# For Slang/HLSL shaders, install the shader extractor
+cd tools/aid-gen-slang && cargo install --path . && cd ../..
+
 # For Python projects, install the Python extractor
 cd tools/aid-gen && pip install -e . && cd ../..
 ```
@@ -89,7 +92,9 @@ cd tools/aid-gen && pip install -e . && cd ../..
 # Go project
 ./tools/aid-gen-go/aid-gen-go -output .aidocs ./src/...
 
-# Rust crate or Cargo workspace
+# Rust crate or Cargo workspace (with Slang shaders: run aid-gen-slang first,
+# so Rust calls like compute_pipeline(.., "x.slang", "entry") link to the shaders)
+aid-gen-slang --output .aidocs .
 aid-gen-rust --internal --output .aidocs .
 
 # Python project
@@ -303,6 +308,7 @@ Full benchmark reports in `tools/aid-bench/results/`.
 | `aid-gen-go` | Generate Layer 1 AID from Go source code |
 | `aid-gen` | Generate Layer 1 AID from Python source code |
 | `aid-gen-rust` | Generate Layer 1 AID from a Rust crate or Cargo workspace |
+| `aid-gen-slang` | Generate Layer 1 AID from Slang/HLSL shaders |
 | `aid-parse [--summary]` | Parse .aid files to JSON, or extract annotations only |
 | `aid-validate` | Check .aid files against 8 spec validation rules |
 | `aid-discover` | Find nearest .aidocs/ directory |
@@ -335,6 +341,7 @@ AID/
     ├── aid-gen/               # Python L1 extractor (incl. LangGraph/LangChain)
     ├── aid-gen-go/            # Go L1 extractor
     ├── aid-gen-rust/          # Rust (crate or Cargo workspace) L1 extractor
+    ├── aid-gen-slang/         # Slang/HLSL shader L1 extractor
     ├── aidkit/                # Go toolkit: parser (19 tests), validator (20 tests),
     │                          #   emitter (6 tests), discovery, L2 pipeline
     └── aid-bench/             # Benchmark harness + results (BM1-BM4)

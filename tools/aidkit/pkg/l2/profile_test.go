@@ -16,7 +16,8 @@ func TestProfileSelection(t *testing.T) {
 		"python": "python", "py": "python",
 		"typescript": "typescript", "ts": "typescript",
 		"csharp": "csharp", "c#": "csharp",
-		"rust": "rust", "rs": "rust", "": "generic",
+		"rust": "rust", "rs": "rust",
+		"slang": "slang", "hlsl": "slang", "": "generic",
 	}
 	for lang, want := range cases {
 		if got := ProfileFor(lang).Lang; got != want {
@@ -159,6 +160,22 @@ func TestRustTestFiles(t *testing.T) {
 		"crates/render/benches/cull.rs":    false,
 		"crates/render/src/pass_tests.rs":  false,
 		"crates/render/src/shader.wgsl.rs": true,
+	} {
+		if got := p.isSource(rel); got != want {
+			t.Errorf("isSource(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}
+
+func TestSlangTestFiles(t *testing.T) {
+	p := ProfileFor("slang")
+	for rel, want := range map[string]bool{
+		"crates/render/shaders/gather.slang":       true,
+		"crates/render/shaders/common.slangh":      true,
+		"crates/render/shaders/legacy.hlsl":        true,
+		"crates/render/tests/shaders/probe.slang":  false,
+		"crates/shaders/tests/fixtures/mesh.slang": false,
+		"crates/render/shaders/gather.rs":          false,
 	} {
 		if got := p.isSource(rel); got != want {
 			t.Errorf("isSource(%q) = %v, want %v", rel, got, want)

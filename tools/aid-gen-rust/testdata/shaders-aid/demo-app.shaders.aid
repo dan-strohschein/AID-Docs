@@ -1,0 +1,36 @@
+// Slang L1 fixture for the host-to-shader link test (as aid-gen-slang writes it).
+
+@module demo-app/shaders
+@lang slang
+@version 0.5.0
+@aid_version 0.2
+
+---
+
+@type Blur
+@kind struct
+@source_file crates/app/shaders/post/blur.slang
+@source_line 1
+
+---
+
+@fn Blur.blur_h
+@sig () -> None
+@source_file crates/app/shaders/post/blur.slang
+@source_line 3
+
+---
+
+@fn blur_h
+@sig (id: uint3) -> None
+@shader_stage compute
+@source_file crates/app/shaders/post/blur.slang
+@source_line 8
+
+---
+
+@fn blur::blur_v
+@sig (id: uint3) -> None
+@shader_stage compute
+@source_file crates/app/shaders/post/blur.slang
+@source_line 14

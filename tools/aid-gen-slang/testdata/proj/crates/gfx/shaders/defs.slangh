@@ -1,0 +1,7 @@
+#ifndef DEFS_SLANGH
+#define DEFS_SLANGH
+// Maximum bounces.
+#define MAX_BOUNCES 4
+#define EPS 1e-4f
+float sq(float x) { return x * x; }
+#endif

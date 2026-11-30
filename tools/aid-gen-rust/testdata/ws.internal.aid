@@ -32,6 +32,22 @@
 @source_file crates/app/src/main.rs
 @source_line 16
 
+---
+
+@fn load_shader
+@sig (_file: str, _entry: str) -> None
+@source_file crates/app/src/main.rs
+@source_line 27
+
+---
+
+@fn pipelines
+@purpose Builds the post-processing pipelines
+@sig () -> None
+@calls [load_shader]
+@source_file crates/app/src/main.rs
+@source_line 30
+
 // [generated] Layer 1 mechanical extraction — not yet reviewed
 
 @module demo-core

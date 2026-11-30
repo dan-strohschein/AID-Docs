@@ -66,6 +66,10 @@
 | `@trait_impl` | No | list | Rust: the trait(s) this method implements (`impl Trait for Type`). Layer 1 field. |
 | `@unsafe` | No | bool | Rust: the function is `unsafe fn`; callers must uphold the contract in `@pre`. Layer 1 field. |
 | `@const_fn` | No | bool | Rust: the function is `const fn` (usable in constant contexts). Layer 1 field. |
+| `@shader_stage` | No | string | Slang/HLSL: the entry point's stage from `[shader("...")]`: `compute`, `vertex`, `fragment`, `mesh`, `amplification`, `raygeneration`, ... Layer 1 field. |
+| `@numthreads` | No | list | Slang/HLSL: thread-group size from `[numthreads(x, y, z)]`, as `x, y, z`. Layer 1 field. |
+| `@semantics` | No | list | Slang/HLSL: system-value and varying semantics of parameters and the return value: `id: SV_DispatchThreadID, return: SV_Target`. Layer 1 field. |
+| `@attributes` | No | list | Slang/HLSL: other attributes on the function (`[outputtopology(triangle), ForceInline, mutating]`). Layer 1 field. |
 | `@example` | No | block | Minimal usage example |
 
 ### Signature syntax

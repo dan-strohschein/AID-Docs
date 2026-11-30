@@ -17,7 +17,7 @@ use crate::index::{Def, FnId, Index};
 use crate::resolve::{is_deref_wrapper, Ty, TyCtx};
 
 pub fn resolve_all(ix: &mut Index) {
-    let mut results: Vec<(FnId, Vec<FnId>, Vec<String>)> = Vec::new();
+    let mut results: Vec<(FnId, Vec<FnId>, Vec<String>, Vec<(String, String)>)> = Vec::new();
     let ixr: &Index = ix;
     for f in 0..ixr.fns.len() {
         let ix = ixr;
@@ -26,16 +26,17 @@ pub fn resolve_all(ix: &mut Index) {
         }
         let Some(body) = ix.fns[f].body.as_ref() else { continue };
         let cx = ix.fn_ctx(f);
-        let mut w = Walker { ix, cx, scopes: vec![HashMap::new()], calls: Vec::new(), seen: HashSet::new(), env: Vec::new() };
+        let mut w = Walker { ix, cx, scopes: vec![HashMap::new()], calls: Vec::new(), seen: HashSet::new(), env: Vec::new(), shaders: Vec::new() };
         w.bind_params(f);
         w.visit_block(body);
         let calls = w.calls;
         let env = w.env;
-        results.push((f, calls, env));
+        results.push((f, calls, env, w.shaders));
     }
-    for (f, calls, env) in results {
+    for (f, calls, env, shaders) in results {
         ix.fns[f].calls = calls;
         ix.fns[f].env = env;
+        ix.fns[f].shader_refs = shaders;
     }
 }
 
@@ -46,6 +47,7 @@ struct Walker<'a> {
     calls: Vec<FnId>,
     seen: HashSet<FnId>,
     env: Vec<String>,
+    shaders: Vec<(String, String)>,
 }
 
 impl Walker<'_> {
@@ -367,6 +369,28 @@ impl Walker<'_> {
         None
     }
 
+    /// `f(device, "gather.slang", "gather_rays")`: a shader file literal
+    /// followed by entry-point literals, in the arguments of one call.
+    fn shader_refs<'e>(&mut self, args: impl Iterator<Item = &'e Expr>) {
+        let lit = |e: &Expr| match e {
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. }) => Some(s.value()),
+            _ => None,
+        };
+        let mut file: Option<String> = None;
+        for a in args {
+            match (lit(a), &file) {
+                (Some(v), _) if crate::shaders::is_shader_file(&v) => file = Some(v),
+                (Some(v), Some(f)) if crate::shaders::is_entry_name(&v) => {
+                    let r = (f.clone(), v);
+                    if !self.shaders.contains(&r) {
+                        self.shaders.push(r);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn env_var(&mut self, args: &Punctuated<Expr, Token![,]>) {
         if let Some(Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(s), .. })) = args.first() {
             let v = s.value();
@@ -560,6 +584,7 @@ impl<'ast> Visit<'ast> for Walker<'_> {
         } else {
             self.visit_expr(&c.func);
         }
+        self.shader_refs(c.args.iter());
         for a in &c.args {
             self.visit_expr(a);
         }
@@ -569,6 +594,7 @@ impl<'ast> Visit<'ast> for Walker<'_> {
         self.visit_expr(&mc.receiver);
         let recv = self.infer(&mc.receiver);
         let name = mc.method.to_string();
+        self.shader_refs(mc.args.iter());
         if let Some(r) = &recv {
             if let Some(f) = self.ix.method_on(r, &name) {
                 self.record(f);
@@ -600,6 +626,7 @@ impl<'ast> Visit<'ast> for Walker<'_> {
             if name == "env" || name == "option_env" {
                 self.env_var(&args);
             }
+            self.shader_refs(args.iter());
             for e in &args {
                 self.visit_expr(e);
             }

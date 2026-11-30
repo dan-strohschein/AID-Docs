@@ -1,0 +1,17 @@
+[package]
+name = "aid-gen-slang"
+version = "0.1.0"
+edition = "2021"
+description = "Layer 1 AID generator for Slang and HLSL shaders"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "aid-gen-slang"
+path = "src/main.rs"
+
+[dependencies]
+toml = "0.8"
+
+[profile.release]
+opt-level = 3

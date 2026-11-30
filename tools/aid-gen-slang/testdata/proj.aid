@@ -1,0 +1,243 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module gfx/shaders-slang
+@lang slang
+@version 2.1.0
+@depends [shared/lib]
+@global_state
+  g_out: RWStructuredBuffer[float4] — shader parameter, binding 0 set 1 (kernel.slang:10)
+  s_tile: [float; TILE] — groupshared (kernel.slang:11)
+@aid_version 0.2
+
+---
+
+@const TILE
+@purpose Rows per tile.
+@type uint
+@value 16
+@source_file crates/gfx/shaders/common.slang
+@source_line 6
+
+---
+
+@const MAX_BOUNCES
+@purpose Maximum bounces.
+@type int
+@value 4
+@source_file crates/gfx/shaders/defs.slangh
+@source_line 4
+
+---
+
+@const EPS
+@type float
+@value 1e-4f
+@source_file crates/gfx/shaders/defs.slangh
+@source_line 5
+
+---
+
+@type blit::Push
+@kind struct
+@fields
+  src: uint
+@source_file crates/gfx/shaders/blit.slang
+@source_line 3
+
+---
+
+@type VsOut
+@kind struct
+@fields
+  pos: float4
+  uv: float2
+@source_file crates/gfx/shaders/blit.slang
+@source_line 7
+
+---
+
+@type Flat
+@kind struct
+@purpose A constant-colour sampler.
+@fields
+  color: float4
+@methods sample, __init
+@implements [ISampler]
+@source_file crates/gfx/shaders/common.slang
+@source_line 15
+
+---
+
+@fn Flat.sample
+@sig (uv: float2) -> float4
+@calls [shared/lib.scale]
+@source_file crates/gfx/shaders/common.slang
+@source_line 17
+
+---
+
+@fn Flat.__init
+@sig (c: float4) -> Flat
+@source_file crates/gfx/shaders/common.slang
+@source_line 18
+
+---
+
+@type Ray
+@kind struct
+@fields
+  origin: float3
+  dir: float3
+@methods at
+@source_file crates/gfx/shaders/common.slang
+@source_line 21
+
+---
+
+@fn Ray.at
+@purpose The point `t` along the ray.
+@sig (t: float) -> float3
+@source_file crates/gfx/shaders/common.slang
+@source_line 28
+
+---
+
+@type kernel::Push
+@kind struct
+@fields
+  count: uint
+  rays: *float3
+@source_file crates/gfx/shaders/kernel.slang
+@source_line 5
+
+---
+
+@type MeshVertex
+@kind struct
+@fields
+  pos: float4
+@source_file crates/gfx/shaders/mesh.slang
+@source_line 3
+
+---
+
+@trait ISampler
+@purpose Something that can be sampled.
+@requires
+  fn sample(uv: float2) -> float4
+@provided
+  fn sample_lod(uv: float2, lod: float) -> float4
+@implementors [Flat]
+@source_file crates/gfx/shaders/common.slang
+@source_line 9
+
+---
+
+@fn ISampler.sample
+@sig (uv: float2) -> float4
+@source_file crates/gfx/shaders/common.slang
+@source_line 10
+
+---
+
+@fn ISampler.sample_lod
+@sig (uv: float2, lod: float) -> float4
+@calls [ISampler.sample]
+@source_file crates/gfx/shaders/common.slang
+@source_line 11
+
+---
+
+@fn vs
+@sig (vid: uint) -> VsOut
+@shader_stage vertex
+@semantics vid: SV_VertexID
+@source_file crates/gfx/shaders/blit.slang
+@source_line 13
+
+---
+
+@fn fs
+@sig (i: VsOut, uniform push: Push) -> float4
+@calls [Flat.__init, Flat.sample]
+@shader_stage fragment
+@semantics return: SV_Target
+@source_file crates/gfx/shaders/blit.slang
+@source_line 21
+
+---
+
+@fn shade
+@sig [S: ISampler](s: S, uv: float2) -> float4
+@calls [ISampler.sample_lod]
+@source_file crates/gfx/shaders/common.slang
+@source_line 31
+
+---
+
+@fn sq
+@sig (x: float) -> float
+@source_file crates/gfx/shaders/defs.slangh
+@source_line 6
+
+---
+
+@fn weight
+@sig (x: float, y: float) -> float
+@calls [sq]
+@source_file crates/gfx/shaders/kernel.slang
+@source_line 18
+
+---
+
+@fn trace_main
+@sig (id: uint3, uniform push: Push) -> None
+@calls [Ray.at, weight, Flat.__init, shade, Flat.sample, shared/lib.hash]
+@shader_stage compute
+@numthreads 64, 1, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/gfx/shaders/kernel.slang
+@source_line 27
+
+---
+
+@fn pick
+@purpose Both branches are balanced, so the calls of each are kept.
+@sig (x: float) -> float
+@calls [sq, weight]
+@source_file crates/gfx/shaders/kernel.slang
+@source_line 38
+
+---
+
+@fn ms_main
+@sig (out indices triangles: [uint3; 1], out vertices vertices: [MeshVertex; 3]) -> None
+@calls [Ray.at]
+@shader_stage mesh
+@numthreads 1, 1, 1
+@attributes [outputtopology(triangle)]
+@source_file crates/gfx/shaders/mesh.slang
+@source_line 8
+
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module shared/lib
+@lang slang
+@version 0.0.0
+@aid_version 0.2
+
+---
+
+@fn scale
+@purpose Scale factor for `x`.
+@sig (x: float) -> float
+@source_file shared/lib/util.slang
+@source_line 4
+
+---
+
+@fn hash
+@sig (x: uint) -> uint
+@source_file shared/lib/util.slang
+@source_line 5
+

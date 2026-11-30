@@ -16,10 +16,16 @@ AID is a documentation format for AI coding agents. Layer 1 generators extract s
 | **TypeScript** | `aid-gen-ts` | `tools/aid-gen-ts/` |
 | **C#** | `aid-gen-cs` | `tools/aid-gen-cs/` |
 | **Rust** | `aid-gen-rust` | `tools/aid-gen-rust/` |
+| **Slang / HLSL** | `aid-gen-slang` | `tools/aid-gen-slang/` |
 
 ### Install Rust generator
 ```bash
 cd tools/aid-gen-rust && cargo install --path .
+```
+
+### Install Slang/HLSL generator
+```bash
+cd tools/aid-gen-slang && cargo install --path .
 ```
 
 ### Build Go generator
@@ -70,6 +76,14 @@ aid-gen-go --output .aidocs --internal -v ./src/...
 cd /path/to/workspace
 aid-gen-rust --internal --output .aidocs -v .
 # @source_file paths are workspace-relative: pass --source . to aid-gen-l2
+```
+
+### Slang / HLSL shaders
+```bash
+cd /path/to/project
+aid-gen-slang --output .aidocs -v .
+# Run it before aid-gen-rust: the Rust generator links "x.slang", "entry" call
+# arguments to the shader entry points it finds in .aidocs/.
 ```
 
 ### Python project
