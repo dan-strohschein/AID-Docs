@@ -233,6 +233,35 @@
 
 ---
 
+@type Mesh
+@kind struct
+@purpose A triangle mesh
+@fields
+  vertices: [Vec3]
+  triangles: [[u32; 3]]
+  colors: [[u8; 4]]
+  grid: [[[f32; 2]]]
+  tiles: [[u8; 4]; 2]
+  bounds: [f32; 6]?
+  indices: [u32]
+  groups: dict[str, [u32; 3]]
+  spans: [(u32, [u16; 2])]
+@source_file crates/core/src/geom/mesh.rs
+@source_line 7
+
+---
+
+@type Collider
+@kind enum
+@purpose Collision geometry
+@variants
+  | TriMesh(vertices: [Vec3], triangles: [[u32; 3]])
+  | Quads([[u32; 4]])
+@source_file crates/core/src/geom/mesh.rs
+@source_line 20
+
+---
+
 @type shape::Config
 @kind struct
 @fields
@@ -321,4 +350,11 @@
   scale: f32
 @source_file crates/core/src/geom/vec.rs
 @source_line 32
+
+---
+
+@fn weld
+@sig (triangles: [[u32; 3]], edges: [[u32; 2]]) -> usize
+@source_file crates/core/src/geom/mesh.rs
+@source_line 25
 

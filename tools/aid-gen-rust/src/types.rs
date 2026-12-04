@@ -6,6 +6,8 @@
 //! | `Vec<T>`, `&[T]`, `VecDeque<T>`        | `[T]`            |
 //! | `Vec<u8>`, `&[u8]`                     | `bytes`          |
 //! | `[T; N]`                               | `[T; N]`         |
+//! | `Vec<[T; N]>`                          | `[[T; N]]`       |
+//! | `SmallVec<[T; N]>`, `ArrayVec<[T; N]>` | `[T]`            |
 //! | `HashMap<K, V>`, `BTreeMap<K, V>`      | `dict[K, V]`     |
 //! | `HashSet<T>`, `BTreeSet<T>`            | `set[T]`         |
 //! | `Option<T>`                            | `T?`             |
@@ -120,20 +122,20 @@ impl Render<'_> {
             "String" | "str" | "OsString" | "OsStr" | "CString" | "CStr" | "SmolStr" | "CompactString" => "str".into(),
             "Cow" => arg(0),
             "Box" => arg(0),
-            "Vec" | "VecDeque" | "LinkedList" | "BinaryHeap" | "SmallVec" | "ArrayVec" | "ThinVec" => {
-                let inner = arg(0);
-                // SmallVec<[T; N]> → [T]
-                let inner = if inner.starts_with('[') && inner.contains(';') {
-                    inner[1..inner.find(';').unwrap()].to_string()
-                } else {
-                    inner
-                };
-                if inner == "u8" {
-                    "bytes".into()
-                } else {
-                    format!("[{inner}]")
+            "Vec" | "VecDeque" | "LinkedList" | "BinaryHeap" | "ThinVec" => {
+                match first_type_arg(&last.arguments) {
+                    Some(t) => self.list(t),
+                    None => "[any]".into(),
                 }
             }
+            // Inline-storage vectors name their backing array:
+            // SmallVec<[T; N]> → [T]. The const-generic form
+            // (ArrayVec<T, N>) has T itself as the argument.
+            "SmallVec" | "ArrayVec" | "TinyVec" => match first_type_arg(&last.arguments) {
+                Some(Type::Array(a)) => self.list(&a.elem),
+                Some(t) => self.list(t),
+                None => "[any]".into(),
+            },
             "HashMap" | "BTreeMap" | "IndexMap" | "FxHashMap" | "AHashMap" | "DashMap" | "SlotMap" | "SecondaryMap" | "HopSlotMap" | "DenseSlotMap"
                 if args.len() >= 2 =>
             {
@@ -191,6 +193,20 @@ impl Render<'_> {
             ReturnType::Type(_, t) => self.ty(t),
         }
     }
+}
+
+/// The first type argument of `Foo<T, ..>`, skipping lifetimes.
+fn first_type_arg(args: &PathArguments) -> Option<&Type> {
+    let PathArguments::AngleBracketed(a) = args else {
+        return None;
+    };
+    a.args.iter().find_map(|g| {
+        if let GenericArgument::Type(t) = g {
+            Some(t)
+        } else {
+            None
+        }
+    })
 }
 
 /// Splits `Result<T, E>` into (T, Some(E)). For a one-argument `Result<T>`
@@ -300,6 +316,28 @@ mod tests {
         assert_eq!(t("std::io::Error"), "io.Error");
         assert_eq!(t("<T as Iterator>::Item"), "T::Item");
         assert_eq!(t("SmallVec<[u32; 4]>"), "[u32]");
+    }
+
+    #[test]
+    fn arrays_in_containers() {
+        // Vec<[T; N]> keeps the array element; only inline-storage vectors unwrap it.
+        assert_eq!(t("Vec<[u32; 3]>"), "[[u32; 3]]");
+        assert_eq!(t("VecDeque<[f32; 2]>"), "[[f32; 2]]");
+        assert_eq!(t("Vec<[u8; 4]>"), "[[u8; 4]]");
+        assert_eq!(t("Vec<Vec<[f32; 2]>>"), "[[[f32; 2]]]");
+        assert_eq!(t("&[[u32; 3]]"), "[[u32; 3]]");
+        assert_eq!(t("[[u8; 4]; 2]"), "[[u8; 4]; 2]");
+        assert_eq!(t("Option<[f32; 6]>"), "[f32; 6]?");
+        assert_eq!(t("Box<[u32]>"), "[u32]");
+        assert_eq!(t("Box<[u8]>"), "bytes");
+        assert_eq!(t("HashMap<String, [u32; 3]>"), "dict[str, [u32; 3]]");
+        assert_eq!(t("Vec<(u32, [u16; 2])>"), "[(u32, [u16; 2])]");
+        // Inline-storage vectors: the backing array gives the element type.
+        assert_eq!(t("SmallVec<[u8; 16]>"), "bytes");
+        assert_eq!(t("SmallVec<[[f32; 3]; 4]>"), "[[f32; 3]]");
+        assert_eq!(t("ArrayVec<[u32; 8]>"), "[u32]");
+        assert_eq!(t("ArrayVec<u32, 8>"), "[u32]");
+        assert_eq!(t("TinyVec<[u32; 8]>"), "[u32]");
     }
 
     #[test]

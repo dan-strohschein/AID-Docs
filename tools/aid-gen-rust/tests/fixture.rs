@@ -47,6 +47,10 @@ fn call_graph() {
         "@type shape::Config",
         "@type vec::Config",
         "WORLD_DEBUG: str — read by World.old_energy",
+        // array element types inside containers, in fields, variants and params
+        "  triangles: [[u32; 3]]\n  colors: [[u8; 4]]\n  grid: [[[f32; 2]]]\n  tiles: [[u8; 4]; 2]\n  bounds: [f32; 6]?\n  indices: [u32]\n  groups: dict[str, [u32; 3]]\n  spans: [(u32, [u16; 2])]\n",
+        "  | TriMesh(vertices: [Vec3], triangles: [[u32; 3]])\n  | Quads([[u32; 4]])\n",
+        "@sig (triangles: [[u32; 3]], edges: [[u32; 2]]) -> usize",
     ] {
         assert!(got.contains(needle), "missing:\n{needle}\n\nin:\n{got}");
     }
